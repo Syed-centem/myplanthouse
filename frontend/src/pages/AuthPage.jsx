@@ -13,7 +13,7 @@ export default function AuthPage() {
   const redirectTo = location.state?.from || '/account';
 
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', phone: '' });
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', phone: '', referralCode: '' });
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -47,7 +47,7 @@ export default function AuthPage() {
           </div>
           <h1 style={{ fontSize: '1.9rem' }}>{mode === 'login' ? 'Sign In to MyPlantHouse' : 'Create Your Account'}</h1>
           <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem', marginTop: 6 }}>
-            Sync your botanical wishlist, track live-plant crates, and manage saved addresses.
+            Sync your botanical wishlist, earn LeafPoints, and track live-plant crates.
           </p>
         </div>
 
@@ -74,52 +74,31 @@ export default function AuthPage() {
           {mode === 'register' && (
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Full Name</label>
-              <input
-                className="input"
-                required
-                minLength={2}
-                placeholder="Aria Deshmukh"
-                value={form.fullName}
-                onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              />
+              <input className="input" required minLength={2} placeholder="Aria Deshmukh" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             </div>
           )}
 
           <div>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Email Address</label>
-            <input
-              type="email"
-              className="input"
-              required
-              placeholder="you@example.com"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-            />
+            <input type="email" className="input" required placeholder="you@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </div>
 
           <div>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Password</label>
-            <input
-              type="password"
-              className="input"
-              required
-              minLength={8}
-              placeholder="Minimum 8 characters"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-            />
+            <input type="password" className="input" required minLength={8} placeholder="Minimum 8 characters" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           </div>
 
           {mode === 'register' && (
-            <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Phone (Optional)</label>
-              <input
-                className="input"
-                placeholder="+91 9876543210"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </div>
+            <>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Phone (Optional)</label>
+                <input className="input" placeholder="+91 9876543210" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>Referral Code (Optional · +100 Bonus LeafPoints)</label>
+                <input className="input" placeholder="e.g. LEAF-ARIA..." value={form.referralCode} onChange={(e) => setForm({ ...form, referralCode: e.target.value.toUpperCase() })} />
+              </div>
+            </>
           )}
 
           <button type="submit" className="btn btn-primary" style={{ marginTop: 6 }} disabled={submitting}>

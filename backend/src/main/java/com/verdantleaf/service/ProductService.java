@@ -145,7 +145,7 @@ public class ProductService {
         }
 
         List<ReviewDto> reviews = reviewRepository.findByProductIdOrderByCreatedAtDesc(product.getId()).stream()
-                .map(r -> new ReviewDto(r.getId(), r.getAuthorName(), r.getRating(), r.getTitle(), r.getComment(), r.isVerifiedPurchase(), r.getCreatedAt()))
+                .map(r -> new ReviewDto(r.getId(), r.getAuthorName(), r.getRating(), r.getTitle(), r.getComment(), r.getPhotoUrl(), r.isVerifiedPurchase(), r.getCreatedAt()))
                 .toList();
 
         return new ProductDetailDto(

@@ -9,7 +9,10 @@ import {
   Printer,
   Plus,
   ShieldCheck,
-  Tag
+  Tag,
+  Gift,
+  Coins,
+  X
 } from 'lucide-react';
 import api, { extractErrorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -18,7 +21,7 @@ import { useToast } from '../context/ToastContext';
 import { formatDate, formatINR } from '../utils/format';
 
 export default function CheckoutPage() {
-  const { user, isAuthenticated, authLoading } = useAuth();
+  const { user, isAuthenticated, authLoading, refreshProfile } = useAuth();
   const { cart, appliedCoupon, applyPromoCode, clearCoupon, refreshCart } = useCart();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -40,9 +43,18 @@ export default function CheckoutPage() {
 
   const [deliveryMethod, setDeliveryMethod] = useState('STANDARD');
   const [paymentMethod, setPaymentMethod] = useState('RAZORPAY');
+  const [ecoWrap, setEcoWrap] = useState(false);
+  const [giftNote, setGiftNote] = useState('');
+  const [useLeafPoints, setUseLeafPoints] = useState(false);
+
   const [promoInput, setPromoInput] = useState('');
   const [placing, setPlacing] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+  // Keyless Instant Demo Checkout Modal State
+  const [demoOrderData, setDemoOrderData] = useState(null);
+  const [demoChannel, setDemoChannel] = useState('UPI');
+  const [verifyingDemo, setVerifyingDemo] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -69,9 +81,12 @@ export default function CheckoutPage() {
       ? 0
       : 99;
 
-  const shippingAmount = appliedCoupon?.freeShipping ? 0 : baseShipping;
+  const shippingAmount = (appliedCoupon?.freeShipping ? 0 : baseShipping) + (ecoWrap ? 49 : 0);
   const discountAmount = Number(appliedCoupon?.discountAmount || 0);
-  const grandTotal = Math.max(0, Number(cart.subtotal) - discountAmount) + shippingAmount;
+  const availablePoints = Number(user?.leafPoints || 0);
+  const maxRedeemablePoints = Math.floor(Number(cart.subtotal) * 0.25);
+  const pointsToRedeem = useLeafPoints ? Math.min(availablePoints, maxRedeemablePoints) : 0;
+  const grandTotal = Math.max(0, Number(cart.subtotal) - discountAmount - pointsToRedeem) + shippingAmount;
 
   const handleSaveAddress = async (e) => {
     e.preventDefault();
@@ -133,19 +148,33 @@ export default function CheckoutPage() {
           paymentMethod: 'COD',
           deliveryMethod,
           couponCode: appliedCoupon?.code || null,
+          giftNote: giftNote.trim() || null,
+          ecoWrap,
+          pointsToRedeem,
           items: itemsPayload
         });
         setConfirmedOrder(data);
         clearCoupon();
         await refreshCart();
+        await refreshProfile();
         showToast('Order placed successfully!');
       } else {
         const { data: rzpData } = await api.post('/payments/create-order', {
           addressId: selectedAddressId,
           deliveryMethod,
           couponCode: appliedCoupon?.code || null,
+          giftNote: giftNote.trim() || null,
+          ecoWrap,
+          pointsToRedeem,
           items: itemsPayload
         });
+
+        // Keyless Instant Demo Payment Mode when Razorpay keys are omitted
+        if (rzpData.demoMode) {
+          setDemoOrderData(rzpData);
+          setPlacing(false);
+          return;
+        }
 
         if (!window.Razorpay) {
           showToast('Razorpay SDK failed to load. Please check your connection or use Cash on Delivery.', 'error');
@@ -177,6 +206,7 @@ export default function CheckoutPage() {
               setConfirmedOrder(verified);
               clearCoupon();
               await refreshCart();
+              await refreshProfile();
               showToast('Payment verified & order confirmed!');
             } catch (err) {
               showToast(extractErrorMessage(err), 'error');
@@ -200,6 +230,29 @@ export default function CheckoutPage() {
       showToast(extractErrorMessage(err), 'error');
     } finally {
       setPlacing(false);
+    }
+  };
+
+  const handleDemoPaymentComplete = async () => {
+    if (!demoOrderData) return;
+    setVerifyingDemo(true);
+    try {
+      const { data: verified } = await api.post('/payments/verify', {
+        orderNumber: demoOrderData.orderNumber,
+        razorpayOrderId: demoOrderData.razorpayOrderId,
+        razorpayPaymentId: `demo_${demoChannel.toLowerCase()}_${Date.now()}`,
+        razorpaySignature: 'DEMO_SIGNATURE'
+      });
+      setDemoOrderData(null);
+      setConfirmedOrder(verified);
+      clearCoupon();
+      await refreshCart();
+      await refreshProfile();
+      showToast('Instant Demo Payment verified & order confirmed!');
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error');
+    } finally {
+      setVerifyingDemo(false);
     }
   };
 
@@ -229,8 +282,8 @@ export default function CheckoutPage() {
                 {confirmedOrder.paymentMethod} · {confirmedOrder.paymentStatus}
               </div>
               <div style={{ fontSize: '0.88rem', color: 'var(--ink-muted)' }}>Status: {confirmedOrder.status}</div>
-              {confirmedOrder.razorpayPaymentId && (
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>Txn: {confirmedOrder.razorpayPaymentId}</div>
+              {confirmedOrder.giftNote && (
+                <div style={{ fontSize: '0.82rem', color: 'var(--forest)', marginTop: 4 }}>Gift Note: "{confirmedOrder.giftNote}"</div>
               )}
             </div>
           </div>
@@ -255,7 +308,16 @@ export default function CheckoutPage() {
                 <span>-{formatINR(confirmedOrder.discountAmount)}</span>
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Shipping</span><span>{Number(confirmedOrder.shippingAmount) === 0 ? 'Complimentary' : formatINR(confirmedOrder.shippingAmount)}</span></div>
+            {Number(confirmedOrder.pointsDiscount) > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
+                <span>LeafPoints ({confirmedOrder.pointsRedeemed} pts)</span>
+                <span>-{formatINR(confirmedOrder.pointsDiscount)}</span>
+              </div>
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Shipping {confirmedOrder.ecoWrap ? '+ Eco-Wrap' : ''}</span>
+              <span>{Number(confirmedOrder.shippingAmount) === 0 ? 'Complimentary' : formatINR(confirmedOrder.shippingAmount)}</span>
+            </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.15rem', fontWeight: 700, color: 'var(--forest)', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
               <span>Total</span><span>{formatINR(confirmedOrder.totalAmount)}</span>
             </div>
@@ -339,12 +401,12 @@ export default function CheckoutPage() {
             )}
           </section>
 
-          {/* Step 2: Delivery Method */}
+          {/* Step 2: Delivery & Gift Options */}
           <section className="card" style={{ padding: 24 }}>
             <h2 style={{ fontSize: '1.35rem', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-              <Truck size={20} color="var(--forest)" /> 2. Eco-Crate Delivery Method
+              <Truck size={20} color="var(--forest)" /> 2. Delivery & Botanical Gift Wrap
             </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
               <button
                 type="button"
                 onClick={() => setDeliveryMethod('STANDARD')}
@@ -374,6 +436,20 @@ export default function CheckoutPage() {
                 <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)' }}>1–2 days priority · ₹199</div>
               </button>
             </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderRadius: 10, background: ecoWrap ? 'var(--sage-soft)' : 'var(--cream)', border: '1px solid var(--border)', cursor: 'pointer', marginBottom: 12 }}>
+              <input type="checkbox" checked={ecoWrap} onChange={(e) => setEcoWrap(e.target.checked)} />
+              <Gift size={17} color="var(--terracotta)" />
+              <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>Add Jute & Wax-Seal Botanical Gift Wrap (+₹49)</span>
+            </label>
+
+            <input
+              className="input"
+              maxLength={280}
+              placeholder="Optional handwritten gift card message..."
+              value={giftNote}
+              onChange={(e) => setGiftNote(e.target.value)}
+            />
           </section>
 
           {/* Step 3: Payment Method */}
@@ -394,9 +470,9 @@ export default function CheckoutPage() {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-                  <CreditCard size={16} /> Razorpay (UPI / Cards)
+                  <CreditCard size={16} /> Online Checkout (UPI / Cards)
                 </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginTop: 4 }}>Instant HMAC-verified checkout</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginTop: 4 }}>Razorpay or Instant Demo Checkout</div>
               </button>
 
               <button
@@ -423,7 +499,7 @@ export default function CheckoutPage() {
         <aside className="card" style={{ padding: 24, position: 'sticky', top: 96 }}>
           <h3 style={{ fontSize: '1.3rem', marginBottom: 16 }}>Order Summary ({cart.totalItems})</h3>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 240, overflowY: 'auto', marginBottom: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 220, overflowY: 'auto', marginBottom: 16 }}>
             {cart.items.map((item) => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', gap: 10 }}>
                 <span>{item.productName} × {item.quantity}</span>
@@ -432,13 +508,13 @@ export default function CheckoutPage() {
             ))}
           </div>
 
-          <form onSubmit={handleApplyCoupon} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <form onSubmit={handleApplyCoupon} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
             <div style={{ position: 'relative', flex: 1 }}>
               <Tag size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
               <input
                 className="input"
                 style={{ paddingLeft: 32, fontSize: '0.86rem' }}
-                placeholder="GREEN20 / PLANT100"
+                placeholder="GREEN20 / JUNGLE15"
                 value={promoInput}
                 onChange={(e) => setPromoInput(e.target.value)}
               />
@@ -447,10 +523,21 @@ export default function CheckoutPage() {
           </form>
 
           {appliedCoupon && (
-            <div style={{ fontSize: '0.82rem', background: 'var(--sage)', padding: '8px 12px', borderRadius: 8, display: 'flex', justifyContent: 'space-between', marginBottom: 14 }}>
+            <div style={{ fontSize: '0.82rem', background: 'var(--sage)', padding: '8px 12px', borderRadius: 8, display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
               <span>Code <strong>{appliedCoupon.code}</strong> active</span>
               <button type="button" onClick={clearCoupon} style={{ border: 'none', background: 'none', fontWeight: 700, color: 'var(--forest)' }}>Remove</button>
             </div>
+          )}
+
+          {availablePoints > 0 && maxRedeemablePoints > 0 && (
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--sage-soft)', marginBottom: 14, cursor: 'pointer', fontSize: '0.84rem' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                <input type="checkbox" checked={useLeafPoints} onChange={(e) => setUseLeafPoints(e.target.checked)} />
+                <Coins size={15} color="var(--terracotta)" />
+                Redeem {Math.min(availablePoints, maxRedeemablePoints)} LeafPoints
+              </span>
+              <strong style={{ color: 'var(--success)' }}>-{formatINR(Math.min(availablePoints, maxRedeemablePoints))}</strong>
+            </label>
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
@@ -464,8 +551,14 @@ export default function CheckoutPage() {
                 <span>-{formatINR(discountAmount)}</span>
               </div>
             )}
+            {pointsToRedeem > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
+                <span>LeafPoints Redeemed</span>
+                <span>-{formatINR(pointsToRedeem)}</span>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--ink-muted)' }}>Eco-Crate Shipping</span>
+              <span style={{ color: 'var(--ink-muted)' }}>Shipping {ecoWrap ? '+ Gift Wrap' : ''}</span>
               <span>{shippingAmount === 0 ? 'Complimentary' : formatINR(shippingAmount)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.2rem', fontWeight: 700, color: 'var(--forest-deep)', marginTop: 8, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
@@ -481,7 +574,7 @@ export default function CheckoutPage() {
             disabled={placing || cart.items.length === 0}
             onClick={handlePlaceOrder}
           >
-            {placing ? 'Processing...' : paymentMethod === 'RAZORPAY' ? `Pay ${formatINR(grandTotal)} via Razorpay` : `Place COD Order (${formatINR(grandTotal)})`}
+            {placing ? 'Processing...' : paymentMethod === 'RAZORPAY' ? `Pay ${formatINR(grandTotal)} Online` : `Place COD Order (${formatINR(grandTotal)})`}
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: 12 }}>
@@ -489,6 +582,49 @@ export default function CheckoutPage() {
           </div>
         </aside>
       </div>
+
+      {/* Keyless Instant Demo Checkout Modal */}
+      {demoOrderData && (
+        <div className="backdrop backdrop-center" role="dialog" aria-modal="true">
+          <div className="modal-panel" style={{ maxWidth: 460, padding: 28, position: 'relative' }}>
+            <button type="button" className="icon-btn" onClick={() => setDemoOrderData(null)} style={{ position: 'absolute', top: 16, right: 16 }} aria-label="Close">
+              <X size={16} />
+            </button>
+            <span className="badge badge-sage">Keyless Demo Gateway</span>
+            <h2 style={{ fontSize: '1.55rem', marginTop: 10 }}>MyPlantHouse Instant Demo Checkout</h2>
+            <p style={{ color: 'var(--ink-muted)', fontSize: '0.86rem', marginTop: 4 }}>
+              Order <strong>{demoOrderData.orderNumber}</strong> · Payable: <strong>{formatINR(demoOrderData.totalAmount)}</strong>
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, margin: '18px 0' }}>
+              {['UPI', 'Card', 'NetBanking'].map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => setDemoChannel(ch)}
+                  className={demoChannel === ch ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+
+            <p style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', background: 'var(--sage-soft)', padding: '10px 12px', borderRadius: 10, marginBottom: 18 }}>
+              Simulating <strong>{demoChannel}</strong> authorization. Click below to verify payment, deduct stock atomically, and earn LeafPoints.
+            </p>
+
+            <button
+              type="button"
+              className="btn btn-terracotta"
+              style={{ width: '100%' }}
+              disabled={verifyingDemo}
+              onClick={handleDemoPaymentComplete}
+            >
+              {verifyingDemo ? 'Authorizing...' : `Simulate Successful ${demoChannel} Payment (${formatINR(demoOrderData.totalAmount)})`}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

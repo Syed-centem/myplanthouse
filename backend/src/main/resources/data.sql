@@ -245,10 +245,17 @@ INSERT IGNORE INTO product_variants (id, product_id, sku, size_label, planter_op
 INSERT IGNORE INTO coupons (id, code, description, discount_type, discount_value, min_order_amount, max_discount_amount, active, usage_limit, used_count, expires_at) VALUES
 (1, 'GREEN20', '20% off botanical orders above ₹999 (up to ₹1,000 off)', 'PERCENTAGE', 20.00, 999.00, 1000.00, TRUE, 1000, 12, '2027-12-31 23:59:59'),
 (2, 'PLANT100', 'Flat ₹100 off on orders above ₹499', 'FIXED', 100.00, 499.00, 100.00, TRUE, 1000, 25, '2027-12-31 23:59:59'),
-(3, 'FREESHIP', 'Complimentary express botanical shipping on orders above ₹299', 'FREE_SHIPPING', 149.00, 299.00, 149.00, TRUE, 2000, 40, '2027-12-31 23:59:59');
+(3, 'FREESHIP', 'Complimentary express botanical shipping on orders above ₹299', 'FREE_SHIPPING', 149.00, 299.00, 149.00, TRUE, 2000, 40, '2027-12-31 23:59:59'),
+(4, 'JUNGLE15', '15% Custom Jungle Box bundle discount on orders above ₹1,499', 'PERCENTAGE', 15.00, 1499.00, 1500.00, TRUE, 5000, 0, '2027-12-31 23:59:59'),
+(5, 'JUNGLE20', '20% Deluxe Jungle Box bundle discount on orders above ₹2,499', 'PERCENTAGE', 20.00, 2499.00, 2500.00, TRUE, 5000, 0, '2027-12-31 23:59:59');
 
 -- Seed Reviews
 INSERT IGNORE INTO reviews (id, product_id, user_id, author_name, rating, title, comment, verified_purchase) VALUES
 (1, 1, 2, 'Aria Deshmukh', 5, 'Arrived with three lush fenestrated leaves!', 'The aerated packaging kept the soil intact and not a single stem bent during transit. Looks like a gallery piece in our living room.', TRUE),
 (2, 3, 2, 'Aria Deshmukh', 5, 'Effortless bedroom purifier', 'Zero fuss, crisp golden borders, and pairs gorgeously with the terracotta pot.', TRUE),
 (3, 20, 2, 'Aria Deshmukh', 5, 'My Monsteras exploded with new aerial roots', 'Way chunkier and cleaner than generic nursery soil. Drains immediately without gnats.', TRUE);
+
+-- Seed Product Q&A
+INSERT IGNORE INTO product_questions (id, product_id, user_id, author_name, question, answer, answered_by, published, answered_at) VALUES
+(1, 1, 2, 'Aria Deshmukh', 'Does the Monstera Deliciosa ship with moss pole support or should I add one later?', 'Medium and Large specimens ship staked cleanly in breathable crates. We recommend adding a coco-coir moss pole once new aerial roots reach 4 inches.', 'MyPlantHouse Botanist', TRUE, CURRENT_TIMESTAMP),
+(2, 3, 2, 'Aria Deshmukh', 'Is Snake Plant Laurentii safe for dimly lit bedrooms without windows?', 'Yes! It thrives in low indoor light and releases oxygen overnight. Just let the soil dry out for 10-14 days between waterings.', 'MyPlantHouse Botanist', TRUE, CURRENT_TIMESTAMP);

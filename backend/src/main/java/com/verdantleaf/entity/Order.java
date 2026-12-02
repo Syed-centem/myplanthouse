@@ -100,6 +100,21 @@ public class Order {
     @Column(name = "tracking_notes", length = 300)
     private String trackingNotes;
 
+    @Column(name = "gift_note", length = 300)
+    private String giftNote;
+
+    @Column(name = "eco_wrap", nullable = false)
+    @Builder.Default
+    private boolean ecoWrap = false;
+
+    @Column(name = "points_redeemed", nullable = false)
+    @Builder.Default
+    private int pointsRedeemed = 0;
+
+    @Column(name = "points_discount", nullable = false, precision = 10, scale = 2)
+    @Builder.Default
+    private BigDecimal pointsDiscount = BigDecimal.ZERO;
+
     @Column(name = "stock_deducted", nullable = false)
     @Builder.Default
     private boolean stockDeducted = false;

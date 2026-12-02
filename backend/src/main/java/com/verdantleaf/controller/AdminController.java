@@ -1,5 +1,6 @@
 package com.verdantleaf.controller;
 
+import com.verdantleaf.dto.CommerceDtos.*;
 import com.verdantleaf.dto.CouponDtos.AdminCouponRequest;
 import com.verdantleaf.dto.CouponDtos.CouponDto;
 import com.verdantleaf.dto.OrderPaymentDtos.AdminAnalyticsDto;
@@ -7,13 +8,17 @@ import com.verdantleaf.dto.OrderPaymentDtos.OrderDto;
 import com.verdantleaf.dto.OrderPaymentDtos.UpdateOrderStatusRequest;
 import com.verdantleaf.dto.ProductDtos.AdminProductRequest;
 import com.verdantleaf.dto.ProductDtos.ProductSummaryDto;
+import com.verdantleaf.security.UserPrincipal;
 import com.verdantleaf.service.AdminService;
+import com.verdantleaf.service.AiAssistantService;
+import com.verdantleaf.service.CommerceFeatureService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -26,6 +31,8 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AiAssistantService aiAssistantService;
+    private final CommerceFeatureService commerceService;
 
     @GetMapping("/analytics")
     public ResponseEntity<AdminAnalyticsDto> analytics() {
@@ -97,5 +104,44 @@ public class AdminController {
     public ResponseEntity<Map<String, String>> deleteCoupon(@PathVariable Long id) {
         adminService.deleteCoupon(id);
         return ResponseEntity.ok(Map.of("message", "Coupon deleted."));
+    }
+
+    @PostMapping("/ai/generate-copy")
+    public ResponseEntity<AiCopyResponse> generateCopy(@Valid @RequestBody AiCopyRequest req) {
+        return ResponseEntity.ok(aiAssistantService.generateProductCopy(req));
+    }
+
+    @PatchMapping("/products/{id}/restock")
+    public ResponseEntity<ProductSummaryDto> restockProduct(
+            @PathVariable Long id,
+            @Valid @RequestBody AdminRestockRequest req
+    ) {
+        return ResponseEntity.ok(adminService.restockProduct(id, req.addQuantity()));
+    }
+
+    @GetMapping("/subscriptions-loyalty")
+    public ResponseEntity<AdminSubscriptionsLoyaltyDto> subscriptionsAndLoyalty() {
+        return ResponseEntity.ok(commerceService.adminSubscriptionsAndLoyalty());
+    }
+
+    @GetMapping("/questions")
+    public ResponseEntity<List<ProductQuestionDto>> listQuestions() {
+        return ResponseEntity.ok(commerceService.adminListQuestions());
+    }
+
+    @PatchMapping("/questions/{id}/answer")
+    public ResponseEntity<ProductQuestionDto> answerQuestion(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long id,
+            @Valid @RequestBody AnswerQuestionRequest req
+    ) {
+        String adminName = principal != null ? principal.getFullName() : "MyPlantHouse Botanist";
+        return ResponseEntity.ok(commerceService.adminAnswerQuestion(id, adminName, req));
+    }
+
+    @DeleteMapping("/questions/{id}")
+    public ResponseEntity<Map<String, String>> deleteQuestion(@PathVariable Long id) {
+        commerceService.adminDeleteQuestion(id);
+        return ResponseEntity.ok(Map.of("message", "Question removed."));
     }
 }

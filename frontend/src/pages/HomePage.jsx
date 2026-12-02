@@ -14,13 +14,16 @@ import {
   Mail,
   BookOpen,
   X,
-  Compass
+  Compass,
+  PackagePlus,
+  Clock
 } from 'lucide-react';
 import api from '../api/client';
 import BotanicalImage from '../components/common/BotanicalImage';
 import ProductCard from '../components/common/ProductCard';
 import QuickViewModal from '../components/common/QuickViewModal';
 import SkeletonCard from '../components/common/SkeletonCard';
+import { useCompare } from '../context/CompareContext';
 import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/format';
 
@@ -111,6 +114,7 @@ const TESTIMONIALS = [
 
 export default function HomePage() {
   const { showToast } = useToast();
+  const { recentlyViewed } = useCompare();
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState([]);
@@ -213,8 +217,11 @@ export default function HomePage() {
               <Link to="/shop" className="btn btn-terracotta">
                 Explore Collection <ArrowRight size={17} />
               </Link>
-              <Link to="/shop?careLevel=BEGINNER" className="btn btn-outline" style={{ borderColor: 'rgba(255,255,255,0.65)', color: '#fff' }}>
-                Beginner Plant Guide
+              <Link to="/bundle-builder" className="btn btn-outline" style={{ borderColor: 'rgba(255,255,255,0.65)', color: '#fff' }}>
+                <PackagePlus size={17} /> Build Jungle Box (Save 20%)
+              </Link>
+              <Link to="/compare" className="btn btn-outline" style={{ borderColor: 'rgba(255,255,255,0.45)', color: 'rgba(255,255,255,0.92)' }}>
+                Compare Plants
               </Link>
             </div>
 
@@ -586,6 +593,30 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Recently Viewed */}
+      {recentlyViewed && recentlyViewed.length > 0 && (
+        <section className="section" style={{ paddingTop: 12 }}>
+          <div className="container">
+            <div className="section-header">
+              <div>
+                <span className="eyebrow" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Clock size={14} /> Continue Exploring
+                </span>
+                <h2>Recently Viewed Specimens</h2>
+              </div>
+              <Link to="/compare" className="btn btn-outline btn-sm">
+                Open Comparator
+              </Link>
+            </div>
+            <div className="product-grid">
+              {recentlyViewed.slice(0, 4).map((p) => (
+                <ProductCard key={p.id} product={p} onQuickView={setQuickViewProduct} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Newsletter */}
       <section className="section" style={{ paddingTop: 12 }}>

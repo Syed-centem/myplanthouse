@@ -8,6 +8,7 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailAndDeletedFalse(String email);
     Optional<User> findByEmail(String email);
+    Optional<User> findByReferralCodeIgnoreCaseAndDeletedFalse(String referralCode);
     boolean existsByEmailIgnoreCase(String email);
     long countByDeletedFalse();
 }

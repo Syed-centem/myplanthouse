@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -26,25 +27,38 @@ public class PaymentService {
     private final OrderService orderService;
     private final OrderRepository orderRepository;
     private final CartItemRepository cartItemRepository;
+    private final LoyaltyService loyaltyService;
 
-    @Value("${app.razorpay.key-id}")
+    @Value("${app.razorpay.key-id:}")
     private String keyId;
 
-    @Value("${app.razorpay.key-secret}")
+    @Value("${app.razorpay.key-secret:}")
     private String keySecret;
 
-    @Value("${app.razorpay.webhook-secret}")
+    @Value("${app.razorpay.webhook-secret:}")
     private String webhookSecret;
 
     @Transactional
     public RazorpayOrderResponse createRazorpayOrder(Long userId, CreateRazorpayOrderRequest req) {
-        if (isPlaceholder(keyId) || isPlaceholder(keySecret)) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RAZORPAY_NOT_CONFIGURED",
-                    "Razorpay Test Keys are not configured yet. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env or choose Cash on Delivery.");
-        }
-
         Order order = orderService.createPendingRazorpayOrder(userId, req);
         long amountPaise = order.getTotalAmount().multiply(new BigDecimal("100")).longValueExact();
+
+        // Keyless Demo Payment Mode when Razorpay keys are blank/placeholders
+        if (isPlaceholder(keyId) || isPlaceholder(keySecret)) {
+            String demoOrderId = "demo_order_" + UUID.randomUUID().toString().substring(0, 12);
+            order.setRazorpayOrderId(demoOrderId);
+            order.setTrackingNotes("Awaiting MyPlantHouse Instant Demo Checkout confirmation.");
+            orderRepository.save(order);
+            return new RazorpayOrderResponse(
+                    order.getOrderNumber(),
+                    demoOrderId,
+                    amountPaise,
+                    "INR",
+                    "DEMO_KEY",
+                    order.getTotalAmount(),
+                    true
+            );
+        }
 
         try {
             RazorpayClient client = new RazorpayClient(keyId, keySecret);
@@ -65,7 +79,8 @@ public class PaymentService {
                     amountPaise,
                     "INR",
                     keyId,
-                    order.getTotalAmount()
+                    order.getTotalAmount(),
+                    false
             );
         } catch (RazorpayException ex) {
             log.error("Razorpay order creation failed: {}", ex.getMessage());
@@ -79,27 +94,30 @@ public class PaymentService {
                 .orElseThrow(() -> ApiException.notFound("Order not found."));
 
         if (!req.razorpayOrderId().equals(order.getRazorpayOrderId())) {
-            throw ApiException.badRequest("Razorpay order mismatch.");
+            throw ApiException.badRequest("Payment order mismatch.");
         }
 
-        try {
-            JSONObject attributes = new JSONObject();
-            attributes.put("razorpay_order_id", req.razorpayOrderId());
-            attributes.put("razorpay_payment_id", req.razorpayPaymentId());
-            attributes.put("razorpay_signature", req.razorpaySignature());
+        boolean isDemoOrder = req.razorpayOrderId().startsWith("demo_order_") && (isPlaceholder(keyId) || isPlaceholder(keySecret));
+        if (!isDemoOrder) {
+            try {
+                JSONObject attributes = new JSONObject();
+                attributes.put("razorpay_order_id", req.razorpayOrderId());
+                attributes.put("razorpay_payment_id", req.razorpayPaymentId());
+                attributes.put("razorpay_signature", req.razorpaySignature());
 
-            boolean isValid = Utils.verifyPaymentSignature(attributes, keySecret);
-            if (!isValid) {
-                order.setPaymentStatus(Order.PaymentStatus.FAILED);
-                order.setTrackingNotes("Payment signature verification failed.");
-                orderRepository.save(order);
-                throw ApiException.badRequest("Payment signature verification failed.");
+                boolean isValid = Utils.verifyPaymentSignature(attributes, keySecret);
+                if (!isValid) {
+                    order.setPaymentStatus(Order.PaymentStatus.FAILED);
+                    order.setTrackingNotes("Payment signature verification failed.");
+                    orderRepository.save(order);
+                    throw ApiException.badRequest("Payment signature verification failed.");
+                }
+            } catch (RazorpayException ex) {
+                throw ApiException.badRequest("Unable to verify payment signature.");
             }
-        } catch (RazorpayException ex) {
-            throw ApiException.badRequest("Unable to verify payment signature.");
         }
 
-        markOrderPaidAndDeductStock(order, req.razorpayPaymentId());
+        markOrderPaidAndDeductStock(order, req.razorpayPaymentId(), isDemoOrder);
         cartItemRepository.deleteByUserId(userId);
         return orderService.toDto(order);
     }
@@ -131,7 +149,7 @@ public class PaymentService {
 
             orderRepository.findByRazorpayOrderId(razorpayOrderId).ifPresent(order -> {
                 if ("payment.captured".equals(event)) {
-                    markOrderPaidAndDeductStock(order, razorpayPaymentId);
+                    markOrderPaidAndDeductStock(order, razorpayPaymentId, false);
                 } else if ("payment.failed".equals(event)) {
                     if (order.getPaymentStatus() != Order.PaymentStatus.PAID) {
                         order.setPaymentStatus(Order.PaymentStatus.FAILED);
@@ -145,7 +163,7 @@ public class PaymentService {
         }
     }
 
-    private void markOrderPaidAndDeductStock(Order order, String razorpayPaymentId) {
+    private void markOrderPaidAndDeductStock(Order order, String razorpayPaymentId, boolean isDemo) {
         if (order.getPaymentStatus() == Order.PaymentStatus.PAID && order.isStockDeducted()) {
             return;
         }
@@ -154,8 +172,18 @@ public class PaymentService {
         if (order.getStatus() == Order.OrderStatus.PENDING_PAYMENT || order.getStatus() == Order.OrderStatus.PLACED) {
             order.setStatus(Order.OrderStatus.CONFIRMED);
         }
-        order.setTrackingNotes("Payment verified via Razorpay (" + razorpayPaymentId + "). Preparing plants for dispatch.");
+        order.setTrackingNotes((isDemo ? "Demo checkout verified (" : "Payment verified via Razorpay (")
+                + razorpayPaymentId + "). Preparing plants for dispatch.");
         orderService.deductStockAndFinalize(order);
+
+        if (order.getPointsRedeemed() > 0) {
+            loyaltyService.deductPoints(order.getUser(), order.getPointsRedeemed(),
+                    "Redeemed on order " + order.getOrderNumber(), order.getOrderNumber());
+        }
+        int earnedPoints = Math.max(10, order.getTotalAmount().intValue() / 20);
+        loyaltyService.creditPoints(order.getUser(), earnedPoints,
+                "Earned from order " + order.getOrderNumber(), order.getOrderNumber());
+
         orderRepository.save(order);
         orderService.incrementCouponUsage(order.getCouponCode());
     }

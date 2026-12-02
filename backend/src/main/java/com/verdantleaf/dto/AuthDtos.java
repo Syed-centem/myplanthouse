@@ -21,7 +21,10 @@ public final class AuthDtos {
             String password,
 
             @Size(max = 20)
-            String phone
+            String phone,
+
+            @Size(max = 32)
+            String referralCode
     ) {}
 
     public record LoginRequest(
@@ -39,7 +42,10 @@ public final class AuthDtos {
             String fullName,
 
             @Size(max = 20)
-            String phone
+            String phone,
+
+            @Size(max = 32)
+            String referralCode
     ) {}
 
     public record UserDto(
@@ -47,7 +53,9 @@ public final class AuthDtos {
             String fullName,
             String email,
             String phone,
-            String role
+            String role,
+            int leafPoints,
+            String referralCode
     ) {}
 
     public record AuthResponse(

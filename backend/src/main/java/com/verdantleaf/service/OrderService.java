@@ -27,18 +27,24 @@ public class OrderService {
     private final CouponRepository couponRepository;
     private final AuthService authService;
     private final CouponService couponService;
+    private final LoyaltyService loyaltyService;
 
     @Transactional
     public OrderDto createCodOrder(Long userId, CreateOrderRequest req) {
         if (req.paymentMethod() != Order.PaymentMethod.COD) {
             throw ApiException.badRequest("Use Razorpay payment endpoint for online payments.");
         }
-        Order order = buildOrderFromDb(userId, req.addressId(), Order.PaymentMethod.COD, req.deliveryMethod(), req.couponCode(), req.items());
+        Order order = buildOrderFromDb(userId, req.addressId(), Order.PaymentMethod.COD, req.deliveryMethod(),
+                req.couponCode(), req.giftNote(), req.ecoWrap(), req.pointsToRedeem(), req.items());
         order.setStatus(Order.OrderStatus.PLACED);
         order.setPaymentStatus(Order.PaymentStatus.PENDING);
         order.setTrackingNotes("Order placed with Cash on Delivery. Preparing breathable packaging.");
 
         deductStockAndFinalize(order);
+        if (order.getPointsRedeemed() > 0) {
+            loyaltyService.deductPoints(order.getUser(), order.getPointsRedeemed(),
+                    "Redeemed on order " + order.getOrderNumber(), order.getOrderNumber());
+        }
         order = orderRepository.save(order);
         cartItemRepository.deleteByUserId(userId);
         incrementCouponUsage(order.getCouponCode());
@@ -47,10 +53,11 @@ public class OrderService {
 
     @Transactional
     public Order createPendingRazorpayOrder(Long userId, CreateRazorpayOrderRequest req) {
-        Order order = buildOrderFromDb(userId, req.addressId(), Order.PaymentMethod.RAZORPAY, req.deliveryMethod(), req.couponCode(), req.items());
+        Order order = buildOrderFromDb(userId, req.addressId(), Order.PaymentMethod.RAZORPAY, req.deliveryMethod(),
+                req.couponCode(), req.giftNote(), req.ecoWrap(), req.pointsToRedeem(), req.items());
         order.setStatus(Order.OrderStatus.PENDING_PAYMENT);
         order.setPaymentStatus(Order.PaymentStatus.PENDING);
-        order.setTrackingNotes("Awaiting Razorpay payment confirmation.");
+        order.setTrackingNotes("Awaiting payment confirmation.");
         return orderRepository.save(order);
     }
 
@@ -164,6 +171,9 @@ public class OrderService {
             Order.PaymentMethod paymentMethod,
             Order.DeliveryMethod deliveryMethod,
             String couponCode,
+            String giftNote,
+            boolean ecoWrap,
+            int requestedPoints,
             List<CheckoutItemInput> requestedItems
     ) {
         User user = authService.getActiveUser(userId);
@@ -218,6 +228,17 @@ public class OrderService {
         }
 
         CouponService.PricingResult pricing = couponService.calculatePricing(subtotal, couponCode, deliveryMethod, false);
+        BigDecimal shippingWithWrap = pricing.shippingAmount().add(ecoWrap ? new BigDecimal("49.00") : BigDecimal.ZERO);
+
+        int maxAllowedPoints = subtotal.multiply(new BigDecimal("0.25")).intValue();
+        int redeemedPoints = Math.max(0, Math.min(requestedPoints, Math.min(user.getLeafPoints(), maxAllowedPoints)));
+        BigDecimal pointsDiscount = BigDecimal.valueOf(redeemedPoints);
+        BigDecimal finalTotal = pricing.subtotal()
+                .subtract(pricing.discountAmount())
+                .subtract(pointsDiscount)
+                .max(BigDecimal.ZERO)
+                .add(shippingWithWrap);
+
         String fullAddress = address.getLine1()
                 + (address.getLine2() != null && !address.getLine2().isBlank() ? ", " + address.getLine2() : "")
                 + ", " + address.getCity() + ", " + address.getState() + " - " + address.getPincode();
@@ -229,13 +250,17 @@ public class OrderService {
                 .deliveryMethod(deliveryMethod)
                 .subtotal(pricing.subtotal())
                 .discountAmount(pricing.discountAmount())
-                .shippingAmount(pricing.shippingAmount())
-                .totalAmount(pricing.totalAmount())
+                .shippingAmount(shippingWithWrap)
+                .totalAmount(finalTotal)
                 .couponCode(pricing.appliedCoupon() != null ? pricing.appliedCoupon().getCode() : null)
                 .shippingName(address.getRecipientName())
                 .shippingPhone(address.getPhone())
                 .shippingAddress(fullAddress)
                 .shippingPincode(address.getPincode())
+                .giftNote(giftNote != null && !giftNote.isBlank() ? giftNote.trim() : null)
+                .ecoWrap(ecoWrap)
+                .pointsRedeemed(redeemedPoints)
+                .pointsDiscount(pointsDiscount)
                 .build();
 
         for (OrderItem oi : orderItems) {
@@ -286,6 +311,10 @@ public class OrderService {
                 order.getShippingAddress(),
                 order.getShippingPincode(),
                 order.getTrackingNotes(),
+                order.getGiftNote(),
+                order.isEcoWrap(),
+                order.getPointsRedeemed(),
+                order.getPointsDiscount(),
                 order.getCreatedAt(),
                 order.getUpdatedAt(),
                 items

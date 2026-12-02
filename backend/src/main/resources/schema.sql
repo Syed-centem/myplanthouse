@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS users (
     phone VARCHAR(20),
     role VARCHAR(20) NOT NULL DEFAULT 'ROLE_USER',
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    leaf_points INT NOT NULL DEFAULT 100,
+    referral_code VARCHAR(32) UNIQUE,
+    referred_by VARCHAR(32),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -146,6 +149,10 @@ CREATE TABLE IF NOT EXISTS orders (
     shipping_address VARCHAR(500) NOT NULL,
     shipping_pincode VARCHAR(12) NOT NULL,
     tracking_notes VARCHAR(300),
+    gift_note VARCHAR(300),
+    eco_wrap BOOLEAN NOT NULL DEFAULT FALSE,
+    points_redeemed INT NOT NULL DEFAULT 0,
+    points_discount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     stock_deducted BOOLEAN NOT NULL DEFAULT FALSE,
     version BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -176,9 +183,60 @@ CREATE TABLE IF NOT EXISTS reviews (
     rating INT NOT NULL,
     title VARCHAR(160) NOT NULL,
     comment TEXT NOT NULL,
+    photo_url TEXT,
     verified_purchase BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_review_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
     CONSTRAINT fk_review_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT uq_review_product_user UNIQUE (product_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    variant_id BIGINT,
+    address_id BIGINT,
+    quantity INT NOT NULL DEFAULT 1,
+    interval_days INT NOT NULL DEFAULT 30,
+    discounted_unit_price DECIMAL(10,2) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    next_delivery_date DATE NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sub_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sub_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS stock_alerts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product_id BIGINT NOT NULL,
+    user_id BIGINT,
+    email VARCHAR(180) NOT NULL,
+    notified BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_alert_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS product_questions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product_id BIGINT NOT NULL,
+    user_id BIGINT,
+    author_name VARCHAR(120) NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT,
+    answered_by VARCHAR(120),
+    published BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    answered_at TIMESTAMP NULL,
+    CONSTRAINT fk_qna_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS loyalty_transactions (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    points_delta INT NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    order_number VARCHAR(40),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_loyalty_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

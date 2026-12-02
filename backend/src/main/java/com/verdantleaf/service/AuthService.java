@@ -31,6 +31,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
+    private final LoyaltyService loyaltyService;
 
     @Value("${app.cookie.secure:false}")
     private boolean cookieSecure;
@@ -54,9 +55,21 @@ public class AuthService {
                 .phone(req.phone() != null ? req.phone().trim() : null)
                 .role(Role.ROLE_USER)
                 .deleted(false)
+                .leafPoints(100)
                 .build();
 
         user = userRepository.save(user);
+        loyaltyService.ensureReferralCode(user);
+
+        if (req.referralCode() != null && !req.referralCode().isBlank()) {
+            String refCode = req.referralCode().trim();
+            User referrer = userRepository.findByReferralCodeIgnoreCaseAndDeletedFalse(refCode).orElse(null);
+            if (referrer != null && !referrer.getId().equals(user.getId())) {
+                user.setReferredBy(referrer.getReferralCode());
+                loyaltyService.creditPoints(referrer, 150, "Referral reward for inviting " + user.getFullName(), null);
+                loyaltyService.creditPoints(user, 100, "Referral welcome bonus via " + referrer.getReferralCode(), null);
+            }
+        }
         return issueTokens(user);
     }
 
@@ -188,7 +201,9 @@ public class AuthService {
                 user.getFullName(),
                 user.getEmail(),
                 user.getPhone(),
-                user.getRole().name()
+                user.getRole().name(),
+                user.getLeafPoints(),
+                user.getReferralCode()
         );
     }
 }

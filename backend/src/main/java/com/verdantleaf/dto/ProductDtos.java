@@ -61,6 +61,7 @@ public final class ProductDtos {
             int rating,
             String title,
             String comment,
+            String photoUrl,
             boolean verifiedPurchase,
             Instant createdAt
     ) {}
@@ -109,7 +110,8 @@ public final class ProductDtos {
     public record CreateReviewRequest(
             @Min(1) @Max(5) int rating,
             @NotBlank @Size(min = 3, max = 160) String title,
-            @NotBlank @Size(min = 10, max = 2000) String comment
+            @NotBlank @Size(min = 10, max = 2000) String comment,
+            String photoUrl
     ) {}
 
     public record AdminVariantRequest(

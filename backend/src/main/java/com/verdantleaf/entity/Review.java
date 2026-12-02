@@ -37,6 +37,9 @@ public class Review {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String comment;
 
+    @Column(name = "photo_url", columnDefinition = "TEXT")
+    private String photoUrl;
+
     @Column(name = "verified_purchase", nullable = false)
     @Builder.Default
     private boolean verifiedPurchase = false;

@@ -38,6 +38,16 @@ public class User {
     @Builder.Default
     private boolean deleted = false;
 
+    @Column(name = "leaf_points", nullable = false)
+    @Builder.Default
+    private int leafPoints = 100;
+
+    @Column(name = "referral_code", unique = true, length = 32)
+    private String referralCode;
+
+    @Column(name = "referred_by", length = 32)
+    private String referredBy;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

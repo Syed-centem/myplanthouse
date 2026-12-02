@@ -25,6 +25,9 @@ public final class OrderPaymentDtos {
             @NotNull Order.PaymentMethod paymentMethod,
             @NotNull Order.DeliveryMethod deliveryMethod,
             String couponCode,
+            String giftNote,
+            boolean ecoWrap,
+            int pointsToRedeem,
             @Valid List<CheckoutItemInput> items
     ) {}
 
@@ -60,6 +63,10 @@ public final class OrderPaymentDtos {
             String shippingAddress,
             String shippingPincode,
             String trackingNotes,
+            String giftNote,
+            boolean ecoWrap,
+            int pointsRedeemed,
+            BigDecimal pointsDiscount,
             Instant createdAt,
             Instant updatedAt,
             List<OrderItemDto> items
@@ -73,6 +80,9 @@ public final class OrderPaymentDtos {
             @NotNull Long addressId,
             @NotNull Order.DeliveryMethod deliveryMethod,
             String couponCode,
+            String giftNote,
+            boolean ecoWrap,
+            int pointsToRedeem,
             @Valid List<CheckoutItemInput> items
     ) {}
 
@@ -82,7 +92,8 @@ public final class OrderPaymentDtos {
             long amountPaise,
             String currency,
             String keyId,
-            BigDecimal totalAmount
+            BigDecimal totalAmount,
+            boolean demoMode
     ) {}
 
     public record VerifyPaymentRequest(

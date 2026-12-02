@@ -18,6 +18,7 @@ public class SeedPasswordBootstrap implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final com.verdantleaf.service.LoyaltyService loyaltyService;
 
     @Override
     @Transactional
@@ -29,18 +30,20 @@ public class SeedPasswordBootstrap implements ApplicationRunner {
     private void ensureSeedUser(String email, String fullName, String rawPassword, Role role) {
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
-            userRepository.save(User.builder()
+            user = userRepository.save(User.builder()
                     .fullName(fullName)
                     .email(email)
                     .passwordHash(passwordEncoder.encode(rawPassword))
                     .role(role)
                     .deleted(false)
+                    .leafPoints(250)
                     .build());
             log.info("Created seed account: {}", email);
         } else if (user.getPasswordHash() == null || user.getPasswordHash().contains("PLACEHOLDER")) {
             user.setPasswordHash(passwordEncoder.encode(rawPassword));
-            userRepository.save(user);
+            user = userRepository.save(user);
             log.info("Initialized BCrypt(12) hash for seed account: {}", email);
         }
+        loyaltyService.ensureReferralCode(user);
     }
 }

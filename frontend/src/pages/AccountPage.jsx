@@ -12,7 +12,11 @@ import {
   ShieldAlert,
   Plus,
   Printer,
-  Sparkles
+  Sparkles,
+  RefreshCw,
+  Coins,
+  Copy,
+  RotateCcw
 } from 'lucide-react';
 import api, { extractErrorMessage } from '../api/client';
 import BotanicalImage from '../components/common/BotanicalImage';
@@ -25,7 +29,7 @@ const TRACKER_FLOW = ['PLACED', 'CONFIRMED', 'PACKED', 'SHIPPED', 'OUT_FOR_DELIV
 
 export default function AccountPage() {
   const { user, isAuthenticated, authLoading, logout, refreshProfile, clearSessionLocally } = useAuth();
-  const { wishlistItems, toggleWishlist, addToCart } = useCart();
+  const { wishlistItems, toggleWishlist, addToCart, setDrawerOpen } = useCart();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,6 +37,8 @@ export default function AccountPage() {
   const activeTab = searchParams.get('tab') || 'orders';
   const [orders, setOrders] = useState([]);
   const [addresses, setAddresses] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [loyalty, setLoyalty] = useState({ leafPoints: 0, referralCode: '', transactions: [] });
   const [profileForm, setProfileForm] = useState({ fullName: '', phone: '' });
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -60,9 +66,40 @@ export default function AccountPage() {
     setProfileForm({ fullName: user.fullName || '', phone: user.phone || '' });
     api.get('/orders').then((r) => setOrders(r.data)).catch(() => {});
     api.get('/addresses').then((r) => setAddresses(r.data)).catch(() => {});
+    api.get('/subscriptions').then((r) => setSubscriptions(r.data)).catch(() => {});
+    api.get('/loyalty').then((r) => setLoyalty(r.data)).catch(() => {});
   }, [user]);
 
   const setTab = (tab) => setSearchParams({ tab });
+
+  const handleBuyAgain = async (order) => {
+    for (const item of order.items || []) {
+      await addToCart(
+        {
+          id: item.productId,
+          name: item.productName,
+          primaryImageUrl: item.imageUrl,
+          basePrice: item.unitPrice,
+          stockQuantity: 20
+        },
+        null,
+        item.quantity,
+        false
+      );
+    }
+    showToast(`Added ${order.items?.length || 1} item(s) from ${order.orderNumber} back to your bag!`);
+    setDrawerOpen(true);
+  };
+
+  const handleSubscriptionAction = async (id, action) => {
+    try {
+      const { data } = await api.patch(`/subscriptions/${id}`, { action });
+      setSubscriptions((prev) => prev.map((s) => (s.id === id ? data : s)));
+      showToast(`Subscription updated (${formatLabel(action)}).`);
+    } catch (err) {
+      showToast(extractErrorMessage(err), 'error');
+    }
+  };
 
   const handleCancelOrder = async (orderNumber) => {
     try {
@@ -90,17 +127,7 @@ export default function AccountPage() {
       const { data } = await api.post('/addresses', newAddress);
       setAddresses((prev) => [data, ...prev]);
       setShowAddAddress(false);
-      setNewAddress({
-        recipientName: '',
-        phone: '',
-        line1: '',
-        line2: '',
-        city: '',
-        state: '',
-        pincode: '',
-        label: 'Home',
-        defaultAddress: true
-      });
+      setNewAddress({ recipientName: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', label: 'Home', defaultAddress: true });
       showToast('Delivery address saved.');
     } catch (err) {
       showToast(extractErrorMessage(err), 'error');
@@ -141,12 +168,7 @@ export default function AccountPage() {
 
   if (!user) return null;
 
-  const initials = (user.fullName || 'M')
-    .split(' ')
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const initials = (user.fullName || 'M').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   return (
     <div className="container" style={{ paddingTop: 32, paddingBottom: 64 }}>
@@ -196,16 +218,16 @@ export default function AccountPage() {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
           <div style={{ textAlign: 'center' }}>
+            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.45rem', fontWeight: 700, color: '#F4B9A6' }}>{loyalty.leafPoints ?? user.leafPoints ?? 0}</div>
+            <div style={{ fontSize: '0.76rem', color: 'rgba(250,248,245,0.75)' }}>LeafPoints</div>
+          </div>
+          <div style={{ textAlign: 'center' }}>
             <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.45rem', fontWeight: 700 }}>{orders.length}</div>
             <div style={{ fontSize: '0.76rem', color: 'rgba(250,248,245,0.75)' }}>Orders</div>
           </div>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.45rem', fontWeight: 700 }}>{wishlistItems.length}</div>
-            <div style={{ fontSize: '0.76rem', color: 'rgba(250,248,245,0.75)' }}>Wishlisted</div>
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.45rem', fontWeight: 700 }}>{addresses.length}</div>
-            <div style={{ fontSize: '0.76rem', color: 'rgba(250,248,245,0.75)' }}>Addresses</div>
+            <div style={{ fontFamily: 'var(--font-serif)', fontSize: '1.45rem', fontWeight: 700 }}>{subscriptions.length}</div>
+            <div style={{ fontSize: '0.76rem', color: 'rgba(250,248,245,0.75)' }}>Auto-Ships</div>
           </div>
           <button
             type="button"
@@ -225,6 +247,12 @@ export default function AccountPage() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 26 }}>
         <button type="button" className={activeTab === 'orders' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab('orders')}>
           <Package size={15} /> Orders ({orders.length})
+        </button>
+        <button type="button" className={activeTab === 'subscriptions' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab('subscriptions')}>
+          <RefreshCw size={15} /> Subscribe & Save ({subscriptions.length})
+        </button>
+        <button type="button" className={activeTab === 'loyalty' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab('loyalty')}>
+          <Coins size={15} /> LeafPoints & Referrals
         </button>
         <button type="button" className={activeTab === 'wishlist' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'} onClick={() => setTab('wishlist')}>
           <Heart size={15} /> Wishlist ({wishlistItems.length})
@@ -308,6 +336,9 @@ export default function AccountPage() {
                   </div>
 
                   <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-primary btn-sm no-print" onClick={() => handleBuyAgain(order)}>
+                      <RotateCcw size={14} /> Buy Again
+                    </button>
                     <button type="button" className="btn btn-ghost btn-sm no-print" onClick={() => window.print()}>
                       <Printer size={14} /> Print Receipt
                     </button>
@@ -326,6 +357,104 @@ export default function AccountPage() {
               );
             })
           )}
+        </div>
+      )}
+
+      {/* Subscribe & Save Tab */}
+      {activeTab === 'subscriptions' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {subscriptions.length === 0 ? (
+            <div className="card" style={{ padding: 48, textAlign: 'center' }}>
+              <RefreshCw size={40} color="var(--forest)" style={{ margin: '0 auto 12px' }} />
+              <h3 style={{ fontSize: '1.4rem' }}>No active Auto-Replenish plans</h3>
+              <p style={{ color: 'var(--ink-muted)', margin: '8px 0 20px' }}>
+                Select <strong>Subscribe & Save 15%</strong> on any fertilizer, potting soil, or care kit to automate deliveries every 30–90 days.
+              </p>
+              <Link to="/shop?category=fertilizers" className="btn btn-primary">Explore Fertilizers & Soil</Link>
+            </div>
+          ) : (
+            subscriptions.map((sub) => (
+              <div key={sub.id} className="card" style={{ padding: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                  <div style={{ width: 64, height: 74, borderRadius: 10, overflow: 'hidden' }}>
+                    <BotanicalImage src={sub.primaryImageUrl} alt={sub.productName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                  <div>
+                    <Link to={`/product/${sub.productSlug}`} style={{ fontFamily: 'var(--font-serif)', fontSize: '1.15rem', fontWeight: 600 }}>{sub.productName}</Link>
+                    <div style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
+                      Qty {sub.quantity} · Every {sub.intervalDays} days · {formatINR(sub.discountedUnitPrice)} (15% off)
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--forest)', fontWeight: 600, marginTop: 4 }}>
+                      Next Delivery: {sub.nextDeliveryDate} · <span className="badge badge-sage">{sub.status}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {sub.status !== 'CANCELLED' && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {sub.status === 'ACTIVE' ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleSubscriptionAction(sub.id, 'PAUSE')}>Pause</button>
+                    ) : (
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSubscriptionAction(sub.id, 'RESUME')}>Resume</button>
+                    )}
+                    <button type="button" className="btn btn-outline btn-sm" onClick={() => handleSubscriptionAction(sub.id, 'SKIP')}>Skip Next</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleSubscriptionAction(sub.id, 'CANCEL')}>Cancel</button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* LeafPoints & Referrals Tab */}
+      {activeTab === 'loyalty' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 24 }}>
+          <div className="card" style={{ padding: 26 }}>
+            <span className="eyebrow">Loyalty Wallet</span>
+            <h2 style={{ fontSize: '2.2rem', color: 'var(--forest)', marginTop: 6 }}>{loyalty.leafPoints} LeafPoints</h2>
+            <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem', marginTop: 6 }}>
+              Worth <strong>{formatINR(loyalty.leafPoints)}</strong> in checkout rewards! Earn 1 LeafPoint per ₹20 spent and +50 points per verified review.
+            </p>
+
+            <div style={{ marginTop: 22, padding: 16, borderRadius: 12, background: 'var(--sage-soft)', border: '1px solid #C4D7CB' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--forest)' }}>YOUR REFERRAL CODE (+150 PTS PER FRIEND)</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                <strong style={{ fontSize: '1.2rem', letterSpacing: '0.06em' }}>{loyalty.referralCode || user.referralCode || 'LEAF-MEMBER'}</strong>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(loyalty.referralCode || user.referralCode || '');
+                    showToast('Referral code copied to clipboard!');
+                  }}
+                >
+                  <Copy size={14} /> Copy
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="card" style={{ padding: 26 }}>
+            <h3 style={{ fontSize: '1.3rem', marginBottom: 14 }}>Points Activity Ledger</h3>
+            {loyalty.transactions?.length === 0 ? (
+              <p style={{ color: 'var(--ink-muted)', fontSize: '0.9rem' }}>Your earned and redeemed LeafPoints history will appear here after orders and reviews.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {loyalty.transactions.map((tx) => (
+                  <div key={tx.id} style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 8, borderBottom: '1px solid var(--border)', fontSize: '0.88rem' }}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{tx.reason}</div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>{formatDate(tx.createdAt)}</div>
+                    </div>
+                    <strong style={{ color: tx.pointsDelta >= 0 ? 'var(--success)' : 'var(--danger)' }}>
+                      {tx.pointsDelta >= 0 ? `+${tx.pointsDelta}` : tx.pointsDelta} pts
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

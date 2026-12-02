@@ -25,6 +25,7 @@ public class ReviewService {
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
     private final AuthService authService;
+    private final LoyaltyService loyaltyService;
 
     @Transactional(readOnly = true)
     public List<ReviewDto> getProductReviews(Long productId) {
@@ -51,10 +52,12 @@ public class ReviewService {
                 .rating(req.rating())
                 .title(req.title().trim())
                 .comment(req.comment().trim())
+                .photoUrl(req.photoUrl() != null && !req.photoUrl().isBlank() ? req.photoUrl().trim() : null)
                 .verifiedPurchase(verifiedPurchase)
                 .build();
 
         review = reviewRepository.save(review);
+        loyaltyService.creditPoints(user, verifiedPurchase ? 50 : 25, "LeafPoints reward for reviewing " + product.getName(), null);
 
         List<Review> all = reviewRepository.findByProductIdOrderByCreatedAtDesc(productId);
         double avg = all.stream().mapToInt(Review::getRating).average().orElse(req.rating());
@@ -66,6 +69,6 @@ public class ReviewService {
     }
 
     private ReviewDto toDto(Review r) {
-        return new ReviewDto(r.getId(), r.getAuthorName(), r.getRating(), r.getTitle(), r.getComment(), r.isVerifiedPurchase(), r.getCreatedAt());
+        return new ReviewDto(r.getId(), r.getAuthorName(), r.getRating(), r.getTitle(), r.getComment(), r.getPhotoUrl(), r.isVerifiedPurchase(), r.getCreatedAt());
     }
 }

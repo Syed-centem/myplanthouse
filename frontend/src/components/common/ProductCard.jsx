@@ -1,13 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Heart, ShoppingBag, Star, PawPrint, Sun, Sparkles } from 'lucide-react';
+import { Eye, Heart, ShoppingBag, Star, PawPrint, Sun, Sparkles, Scale } from 'lucide-react';
 import BotanicalImage from './BotanicalImage';
 import { useCart } from '../../context/CartContext';
+import { useCompare } from '../../context/CompareContext';
 import { formatINR, formatLabel } from '../../utils/format';
 
 export default function ProductCard({ product, onQuickView }) {
   const { addToCart, wishlistIds, toggleWishlist } = useCart();
+  const { toggleCompare, isCompared } = useCompare();
   const isWishlisted = wishlistIds.has(product.id);
+  const compared = isCompared(product.id);
   const outOfStock = product.stockQuantity <= 0;
 
   const discountPct =
@@ -37,20 +40,37 @@ export default function ProductCard({ product, onQuickView }) {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => toggleWishlist(product.id)}
-            aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-            className="icon-btn"
-            style={{
-              width: 36,
-              height: 36,
-              background: isWishlisted ? '#F9E5DE' : 'rgba(255,255,255,0.92)',
-              color: isWishlisted ? '#C86D51' : '#1B4332'
-            }}
-          >
-            <Heart size={16} fill={isWishlisted ? '#C86D51' : 'none'} />
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button
+              type="button"
+              onClick={() => toggleWishlist(product.id)}
+              aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+              className="icon-btn"
+              style={{
+                width: 36,
+                height: 36,
+                background: isWishlisted ? '#F9E5DE' : 'rgba(255,255,255,0.92)',
+                color: isWishlisted ? '#C86D51' : '#1B4332'
+              }}
+            >
+              <Heart size={16} fill={isWishlisted ? '#C86D51' : 'none'} />
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleCompare(product)}
+              aria-label={compared ? 'Remove from comparison' : 'Add to comparison'}
+              title="Compare side-by-side"
+              className="icon-btn"
+              style={{
+                width: 36,
+                height: 36,
+                background: compared ? 'var(--forest)' : 'rgba(255,255,255,0.92)',
+                color: compared ? '#fff' : '#1B4332'
+              }}
+            >
+              <Scale size={15} />
+            </button>
+          </div>
         </div>
 
         <div className="product-quick-bar">

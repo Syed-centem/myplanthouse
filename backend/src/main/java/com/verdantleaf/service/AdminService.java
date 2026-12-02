@@ -35,6 +35,8 @@ public class AdminService {
     private final UserRepository userRepository;
     private final ProductService productService;
     private final OrderService orderService;
+    private final LoyaltyService loyaltyService;
+    private final StockAlertRepository stockAlertRepository;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -111,8 +113,10 @@ public class AdminService {
         Order order = orderRepository.findByOrderNumber(orderNumber)
                 .orElseThrow(() -> ApiException.notFound("Order not found."));
         order.setStatus(req.status());
-        if (req.status() == Order.OrderStatus.DELIVERED && order.getPaymentMethod() == Order.PaymentMethod.COD) {
+        if (req.status() == Order.OrderStatus.DELIVERED && order.getPaymentStatus() != Order.PaymentStatus.PAID) {
             order.setPaymentStatus(Order.PaymentStatus.PAID);
+            int earned = Math.max(10, order.getTotalAmount().intValue() / 20);
+            loyaltyService.creditPoints(order.getUser(), earned, "Earned on delivery of " + order.getOrderNumber(), order.getOrderNumber());
         }
         if (req.trackingNotes() != null && !req.trackingNotes().isBlank()) {
             order.setTrackingNotes(req.trackingNotes().trim());
@@ -168,6 +172,25 @@ public class AdminService {
     @Transactional
     public void deleteCoupon(Long id) {
         couponRepository.deleteById(id);
+    }
+
+    @Transactional
+    public ProductSummaryDto restockProduct(Long id, int addQuantity) {
+        Product product = productRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Product not found."));
+        product.setStockQuantity(product.getStockQuantity() + addQuantity);
+        if (product.getVariants() != null && !product.getVariants().isEmpty()) {
+            ProductVariant first = product.getVariants().get(0);
+            first.setStockQuantity(first.getStockQuantity() + addQuantity);
+        }
+        product = productRepository.save(product);
+
+        List<StockAlert> pending = stockAlertRepository.findByProductIdAndNotifiedFalse(id);
+        for (StockAlert alert : pending) {
+            alert.setNotified(true);
+            stockAlertRepository.save(alert);
+        }
+        return productService.toSummaryDto(product);
     }
 
     private void applyProductFields(Product product, Category category, AdminProductRequest req) {
