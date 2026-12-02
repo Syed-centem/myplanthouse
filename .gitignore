@@ -1,0 +1,24 @@
+# Environment & Secrets (NEVER commit .env!)
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Backend build outputs
+backend/target/
+*.jar
+*.war
+
+# Frontend dependencies & build outputs
+frontend/node_modules/
+frontend/dist/
+frontend/.vercel/
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+Thumbs.db
