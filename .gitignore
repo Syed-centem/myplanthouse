@@ -5,8 +5,12 @@
 backend/.env
 frontend/.env
 
-# Backend build outputs
+# Backend build outputs & local embedded DB
 backend/target/
+backend/data/
+data/
+*.mv.db
+*.trace.db
 *.jar
 *.war
 
